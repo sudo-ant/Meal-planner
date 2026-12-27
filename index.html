@@ -22,7 +22,6 @@
       <nav class="tabs" aria-label="Main sections">
         <button class="tab active" type="button" data-tab="plan">Plan</button>
         <button class="tab" type="button" data-tab="shop">Shop</button>
-        <button class="tab" type="button" data-tab="cook">Cook</button>
         <button class="tab" type="button" data-tab="recipes">Recipes</button>
         <button class="tab" type="button" data-tab="weight">Weight</button>
       </nav>
@@ -81,11 +80,12 @@
         <div class="section-heading">
           <div>
             <h2>Shopping list</h2>
-            <p id="shoppingStatus" class="meta">Build this week's plan to create a list.</p>
+            <p id="shoppingStatus" class="meta" role="status">Add an item or build this week's plan.</p>
           </div>
           <button id="resetShoppingBtn" class="secondary small" type="button">Untick bought</button>
         </div>
         <div class="shopping-tools">
+          <button id="addShoppingItemBtn" type="button">Add item</button>
           <label class="toggle-row">
             <input id="hideBoughtToggle" type="checkbox">
             <span>Hide bought</span>
@@ -95,14 +95,6 @@
         </div>
       </section>
       <div id="shoppingList" class="stack"></div>
-    </section>
-
-    <section id="cookPanel" class="panel">
-      <section class="card section-intro">
-        <h2>Cook this week</h2>
-        <p id="cookSummary" class="meta">Only recipes in this week's plan appear here.</p>
-      </section>
-      <div id="cookList" class="stack"></div>
     </section>
 
     <section id="recipesPanel" class="panel">
@@ -123,8 +115,30 @@
     </section>
   </main>
 
+  <dialog id="manualItemDialog" class="card" aria-labelledby="manualItemHeading">
+    <h1 id="manualItemHeading">Add shopping item</h1>
+    <form id="manualItemForm">
+      <label class="field-label">
+        <span>Item name</span>
+        <input id="manualItemName" name="itemName" required maxlength="120" pattern=".*\S.*" autofocus>
+      </label>
+      <label class="field-label">
+        <span>Quantity (optional)</span>
+        <input name="quantity" maxlength="60" placeholder="e.g. 2 packs">
+      </label>
+      <label class="field-label">
+        <span>Category</span>
+        <select name="category"></select>
+      </label>
+      <div class="manual-item-actions">
+        <button id="saveManualItemBtn" type="submit">Add item</button>
+        <button class="ghost" type="submit" formmethod="dialog" formnovalidate>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
   <footer class="app-footer" hidden>
-    <p>Works offline after first load. Your plan and weight history stay on this device.</p>
+    <p>Works offline after first load. Your plan, shopping list and weight history stay on this device.</p>
   </footer>
 
   <script src="app.js"></script>

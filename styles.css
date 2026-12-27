@@ -148,7 +148,7 @@ h5 {
 
 .tabs {
   display: grid;
-  grid-template-columns: repeat(5, minmax(66px, 1fr));
+  grid-template-columns: repeat(4, minmax(66px, 1fr));
   gap: 6px;
   overflow-x: auto;
   margin: 0 0 14px;
@@ -621,6 +621,38 @@ select {
   min-width: 0;
 }
 
+.manual-shopping-item .shopping-item-copy {
+  overflow-wrap: anywhere;
+}
+
+.manual-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#manualItemDialog {
+  width: min(420px, calc(100% - 24px));
+  margin: auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+}
+
+#manualItemDialog::backdrop {
+  background: rgb(19 32 45 / 55%);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+#manualItemHeading {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+#manualItemForm .manual-item-actions {
+  margin-top: 16px;
+}
+
 .bought-target {
   display: grid;
   place-items: center;
@@ -659,77 +691,6 @@ select {
 
 .stock-button {
   white-space: nowrap;
-}
-
-.cook-card.cooked {
-  border-color: #b8d4c0;
-  background: #fbfefc;
-}
-
-.cook-toggle {
-  display: inline-flex;
-  flex: 0 0 auto;
-  gap: 7px;
-  align-items: center;
-  color: var(--accent);
-  font-size: 0.86rem;
-}
-
-.cook-repeat-progress {
-  display: grid;
-  gap: 7px;
-  margin-top: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: white;
-}
-
-.cook-repeat-progress p {
-  margin: 0;
-}
-
-.repeat-frequency {
-  color: var(--accent);
-  font-size: 0.86rem;
-  font-weight: 750;
-}
-
-.cook-progress-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.cook-progress-actions button:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-.cook-details {
-  margin-top: 12px;
-  border-top: 1px solid var(--line);
-}
-
-.cook-details summary {
-  min-height: 44px;
-  padding: 12px 0 8px;
-  color: var(--accent);
-  font-weight: 750;
-  cursor: pointer;
-}
-
-.hide-recipe-label,
-.cook-details[open] .show-recipe-label {
-  display: none;
-}
-
-.cook-details[open] .hide-recipe-label {
-  display: inline;
-}
-
-.cook-details-body {
-  padding-top: 4px;
 }
 
 .steps {
@@ -785,6 +746,10 @@ select {
   .stock-button {
     grid-column: 2;
     justify-self: start;
+  }
+
+  .manual-shopping-item .manual-item-actions {
+    grid-column: 2;
   }
 
   .shopping-item.home-item {

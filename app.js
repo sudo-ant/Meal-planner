@@ -25,6 +25,9 @@ const CATEGORY_ORDER = [
   "Condiments",
   "Seasoning",
   "Oil & cooking fats",
+  "Breakfast and cereals",
+  "Toiletries and personal care",
+  "Household and cleaning",
   "Other"
 ];
 
@@ -186,7 +189,8 @@ function createEmptyWeek() {
     version: 3,
     createdAt: new Date().toISOString(),
     selections: [],
-    boughtIngredientIds: []
+    boughtIngredientIds: [],
+    manualShoppingItems: []
   };
 }
 
@@ -261,7 +265,8 @@ function normaliseCurrentWeek(value) {
     selections,
     boughtIngredientIds: Array.isArray(value.boughtIngredientIds)
       ? [...new Set(value.boughtIngredientIds.filter(id => ingredientsById[id]))]
-      : []
+      : [],
+    manualShoppingItems: value.manualShoppingItems ?? []
   };
 }
 
@@ -431,8 +436,8 @@ function listFallback(id) {
 
 function replaceList(id, markup, fallbackId) {
   const list = document.getElementById(id);
-  const rowSelector = "[data-recipe-card], [data-ingredient-row]";
-  const rowKey = row => row.dataset.recipeCard ?? row.dataset.ingredientRow;
+  const rowSelector = "[data-recipe-card], [data-shopping-row]";
+  const rowKey = row => row.dataset.recipeCard ?? row.dataset.shoppingRow;
   const oldRows = [...list.querySelectorAll(rowSelector)];
   const active = document.activeElement;
   const activeRow = list.contains(active) ? active.closest(rowSelector) : null;
@@ -570,15 +575,6 @@ function changeRecipeRepeatCount(recipeId, value) {
   refreshWeeklyRecipe(recipeId);
 }
 
-function changeCookedCount(recipeId, delta) {
-  const selection = getSelection(recipeId);
-  if (!selection) return;
-
-  selection.cookedCount = normaliseCookedCount(selection.cookedCount + delta, selection.repeatCount);
-  saveCurrentWeek();
-  renderCook();
-}
-
 function removeRecipeFromWeek(recipeId) {
   currentWeek.selections = currentWeek.selections.filter(selection => selection.recipeId !== recipeId);
   saveCurrentWeek();
@@ -587,12 +583,15 @@ function removeRecipeFromWeek(recipeId) {
 }
 
 function startNewWeek() {
-  const hasState = currentWeek.selections.length > 0 || currentWeek.boughtIngredientIds.length > 0;
-  if (hasState && !window.confirm("Start a new week? This clears the current plan, cooked ticks and bought ticks.")) {
+  const remainingItems = currentWeek.manualShoppingItems.filter(item => !item.bought);
+  const hasState = currentWeek.selections.length > 0 || currentWeek.boughtIngredientIds.length > 0 ||
+    remainingItems.length < currentWeek.manualShoppingItems.length;
+  if (hasState && !window.confirm("Start a new week? This clears the current plan and bought ticks, and removes bought items you added. Unbought items you added will stay.")) {
     return;
   }
 
   currentWeek = createEmptyWeek();
+  currentWeek.manualShoppingItems = remainingItems;
   weekSaveDependsOnAtHome = false;
   saveCurrentWeek();
   renderWeek(true);
@@ -710,6 +709,16 @@ function planItemMarkup(selection) {
       ${repeatOptionsMarkup(recipe, selection, batch)}
       ${choiceControlsMarkup(selection, batch)}
       ${storageMarkup(batch)}
+      <details class="recipe-details">
+        <summary>Recipe details</summary>
+        ${getBatchIngredientGroups(selection).map(group => `
+          <section class="recipe-detail-block">
+            <h4>${escapeHtml(group.label)}</h4>
+            <ul>${group.ingredients.map(ingredientLineMarkup).join("")}</ul>
+          </section>
+        `).join("")}
+        ${recipeInstructionsMarkup(recipe, [...(batch.notes || []), ...recipe.notes])}
+      </details>
     </article>
   `;
 }
@@ -864,12 +873,18 @@ function recipeDetailsMarkup(recipe) {
           ${(batch.notes || []).length ? `<h5>Batch notes</h5><ul>${batch.notes.map(note => `<li>${escapeHtml(note)}</li>`).join("")}</ul>` : ""}
         </section>
       `).join("")}
-      <section class="recipe-detail-block">
-        <h4>Steps</h4>
-        <ol class="steps">${recipe.steps.map(step => `<li>${escapeHtml(step)}</li>`).join("")}</ol>
-      </section>
-      ${recipe.notes.length ? `<section class="recipe-detail-block"><h4>Notes</h4><ul>${recipe.notes.map(note => `<li>${escapeHtml(note)}</li>`).join("")}</ul></section>` : ""}
+      ${recipeInstructionsMarkup(recipe, recipe.notes)}
     </details>
+  `;
+}
+
+function recipeInstructionsMarkup(recipe, notes) {
+  return `
+    <section class="recipe-detail-block">
+      <h4>Steps</h4>
+      <ol class="steps">${recipe.steps.map(step => `<li>${escapeHtml(step)}</li>`).join("")}</ol>
+    </section>
+    ${notes.length ? `<section class="recipe-detail-block"><h4>Notes</h4><ul>${notes.map(note => `<li>${escapeHtml(note)}</li>`).join("")}</ul></section>` : ""}
   `;
 }
 
@@ -919,10 +934,19 @@ function collectShoppingEntries() {
     });
   });
 
-  return [...entries.values()].sort((a, b) => {
-    const categoryDifference = categoryRank(a.ingredient.category) - categoryRank(b.ingredient.category);
-    return categoryDifference || a.ingredient.name.localeCompare(b.ingredient.name);
-  });
+  return [...entries.values()].sort(compareShoppingEntries);
+}
+
+function compareShoppingEntries(a, b) {
+  const categoryDifference = categoryRank(a.ingredient.category) - categoryRank(b.ingredient.category);
+  return categoryDifference || a.ingredient.name.localeCompare(b.ingredient.name);
+}
+
+function manualShoppingEntries() {
+  return currentWeek.manualShoppingItems.map(item => ({
+    ingredient: { id: `manual:${item.id}`, name: item.name, category: item.category },
+    manualItem: item
+  }));
 }
 
 function optimisePacks(requiredAmount, packs, preferredPackIds) {
@@ -1012,6 +1036,8 @@ function shoppingRequirementMarkup(entry) {
 }
 
 function shoppingEntryMarkup(entry, section) {
+  if (entry.manualItem) return manualShoppingEntryMarkup(entry);
+
   const ingredientId = entry.ingredient.id;
   const checkboxId = escapeHtml(`bought-${ingredientId}`);
   const ingredientName = escapeHtml(entry.ingredient.name);
@@ -1021,7 +1047,7 @@ function shoppingEntryMarkup(entry, section) {
   const sourceSet = new Set([...entry.requiredSources, ...entry.optionalSources]);
 
   return `
-    <div class="shopping-item ${section === "home" ? "home-item" : ""} ${bought ? "done" : ""}" data-ingredient-row="${escapeHtml(ingredientId)}">
+    <div class="shopping-item ${section === "home" ? "home-item" : ""} ${bought ? "done" : ""}" data-shopping-row="${escapeHtml(ingredientId)}">
       ${section === "home" ? "" : `
         <label class="bought-target">
           <input id="${checkboxId}" class="checkbox bought-check" type="checkbox" data-ingredient-id="${escapeHtml(ingredientId)}" ${bought ? "checked" : ""} aria-label="Mark ${ingredientName} as bought">
@@ -1036,6 +1062,26 @@ function shoppingEntryMarkup(entry, section) {
       <button class="ghost small stock-button" type="button" data-action="${section === "home" ? "remove-home" : "mark-home"}" data-ingredient-id="${escapeHtml(ingredientId)}">
         ${section === "home" ? "Need to buy" : "At home"}
       </button>
+    </div>
+  `;
+}
+
+function manualShoppingEntryMarkup({ ingredient, manualItem: item }) {
+  const name = escapeHtml(item.name);
+  const checkboxId = `bought-${ingredient.id}`;
+  return `
+    <div class="shopping-item manual-shopping-item ${item.bought ? "done" : ""}" data-shopping-row="${ingredient.id}">
+      <label class="bought-target">
+        <input id="${checkboxId}" class="checkbox bought-check" type="checkbox" data-manual-item-id="${item.id}" ${item.bought ? "checked" : ""} aria-label="Mark ${name} as bought">
+      </label>
+      <div class="shopping-item-copy">
+        <label for="${checkboxId}">${name}</label>
+        ${item.quantity ? `<div class="requirement-line">${escapeHtml(item.quantity)}</div>` : ""}
+      </div>
+      <div class="manual-item-actions">
+        <button class="ghost small" type="button" data-action="edit-manual-item" data-manual-item-id="${item.id}" aria-label="Edit ${name}">Edit</button>
+        <button class="ghost small" type="button" data-action="delete-manual-item" data-manual-item-id="${item.id}" aria-label="Delete ${name}">Delete</button>
+      </div>
     </div>
   `;
 }
@@ -1065,7 +1111,7 @@ function shoppingEmptyMarkup(message) {
 }
 
 function patchShoppingStock(ingredientId, sections) {
-  const rowSelector = `[data-ingredient-row="${CSS.escape(ingredientId)}"]`;
+  const rowSelector = `[data-shopping-row="${CSS.escape(ingredientId)}"]`;
   const list = document.getElementById("shoppingList");
   const oldRow = list.querySelector(rowSelector);
   const active = document.activeElement;
@@ -1086,7 +1132,7 @@ function patchShoppingStock(ingredientId, sections) {
     if (section.contains(oldRow)) {
       const category = oldRow.parentElement;
       oldRow.remove();
-      if (!category.querySelector("[data-ingredient-row]")) category.remove();
+      if (!category.querySelector("[data-shopping-row]")) category.remove();
     }
     heading.querySelector("span").textContent = items.length;
     if (!items.length) {
@@ -1100,7 +1146,7 @@ function patchShoppingStock(ingredientId, sections) {
       const target = findCategory(category);
       if (target) {
         const next = categoryItems[categoryItems.indexOf(entry) + 1];
-        const nextRow = next && target.querySelector(`[data-ingredient-row="${CSS.escape(next.ingredient.id)}"]`);
+        const nextRow = next && target.querySelector(`[data-shopping-row="${CSS.escape(next.ingredient.id)}"]`);
         if (nextRow) nextRow.insertAdjacentHTML("beforebegin", shoppingEntryMarkup(entry, id));
         else target.insertAdjacentHTML("beforeend", shoppingEntryMarkup(entry, id));
       } else {
@@ -1121,18 +1167,22 @@ function renderShoppingList(focusedCheckbox, movedIngredientId) {
   const allEntries = collectShoppingEntries();
   const atHomeIds = new Set(atHome.ingredientIds);
   const boughtIds = new Set(currentWeek.boughtIngredientIds);
+  const isBought = entry => entry.manualItem?.bought ?? boughtIds.has(entry.ingredient.id);
+  const hasList = currentWeek.selections.length > 0 || currentWeek.manualShoppingItems.length > 0;
 
   const atHomeItems = allEntries.filter(entry => atHomeIds.has(entry.ingredient.id));
   const toBuyAll = allEntries.filter(entry => !atHomeIds.has(entry.ingredient.id) && entryHasRequired(entry));
+  toBuyAll.push(...manualShoppingEntries());
+  toBuyAll.sort(compareShoppingEntries);
   const optionalAll = allEntries.filter(entry => !atHomeIds.has(entry.ingredient.id) && !entryHasRequired(entry));
-  const toBuy = hideBought ? toBuyAll.filter(entry => !boughtIds.has(entry.ingredient.id)) : toBuyAll;
-  const optional = hideBought ? optionalAll.filter(entry => !boughtIds.has(entry.ingredient.id)) : optionalAll;
+  const toBuy = hideBought ? toBuyAll.filter(entry => !isBought(entry)) : toBuyAll;
+  const optional = hideBought ? optionalAll.filter(entry => !isBought(entry)) : optionalAll;
   const shoppingCount = toBuyAll.length + optionalAll.length;
-  const boughtCount = [...toBuyAll, ...optionalAll].filter(entry => boughtIds.has(entry.ingredient.id)).length;
+  const boughtCount = [...toBuyAll, ...optionalAll].filter(isBought).length;
 
-  document.getElementById("shoppingStatus").textContent = currentWeek.selections.length
+  document.getElementById("shoppingStatus").textContent = hasList
     ? `Bought ${boughtCount} of ${shoppingCount} · ${atHomeItems.length} at home`
-    : "Build this week's plan to create a list.";
+    : "Add an item or build this week's plan.";
 
   if (focusedCheckbox && !hideBought) {
     focusedCheckbox.closest(".shopping-item").classList.toggle("done", focusedCheckbox.checked);
@@ -1144,17 +1194,21 @@ function renderShoppingList(focusedCheckbox, movedIngredientId) {
     { id: "optional", title: "Optional", items: optional, emptyText: hideBought && optionalAll.length ? "All optional items are bought." : "No optional items this week." },
     { id: "home", title: "At home", items: atHomeItems, emptyText: "No required items are marked At home." }
   ];
-  if (movedIngredientId && currentWeek.selections.length) {
+  if (movedIngredientId && hasList) {
     patchShoppingStock(movedIngredientId, sections);
     return;
   }
-  const markup = currentWeek.selections.length
+  const markup = hasList
     ? sections.map(({ title, items, id, emptyText }) => shoppingSectionMarkup(title, items, id, emptyText)).join("")
-    : `<div class="card empty">Add recipes in Plan to build the shopping list.</div>`;
+    : "";
   replaceList("shoppingList", markup, "hideBoughtToggle");
 }
 
 function shoppingTextLine(entry) {
+  if (entry.manualItem) {
+    const { name, quantity } = entry.manualItem;
+    return `- ${name}${quantity ? ` — ${quantity}` : ""}`;
+  }
   const { required, optional, optionalFor } = shoppingRequirementText(entry);
   const requirement = [required, optional, optionalFor].filter(Boolean).join(" · ");
   const pack = packRecommendation(entry, entryHasRequired(entry) ? entry.requiredAmount : entry.optionalAmount);
@@ -1165,6 +1219,8 @@ function buildShoppingListText() {
   const atHomeIds = new Set(atHome.ingredientIds);
   const entries = collectShoppingEntries().filter(entry => !atHomeIds.has(entry.ingredient.id));
   const required = entries.filter(entryHasRequired);
+  required.push(...manualShoppingEntries());
+  required.sort(compareShoppingEntries);
   const optional = entries.filter(entry => !entryHasRequired(entry));
   const lines = ["THIS WEEK", "", "TO BUY"];
 
@@ -1188,79 +1244,6 @@ function showCopyStatus(message) {
   const status = document.getElementById("copyStatus");
   status.textContent = message;
   window.setTimeout(() => { status.textContent = ""; }, 1800);
-}
-
-function renderCookSummary() {
-  const totals = currentWeek.selections.reduce((result, selection) => {
-    result.completed += selection.cookedCount;
-    result.occasions += selection.repeatCount;
-    return result;
-  }, { completed: 0, occasions: 0 });
-  document.getElementById("cookSummary").textContent = currentWeek.selections.length
-    ? `${totals.completed} of ${totals.occasions} cooking occasion${totals.occasions === 1 ? "" : "s"} completed.`
-    : "Only recipes in this week's plan appear here.";
-}
-
-function renderCook(recipeId) {
-  renderCookSummary();
-  renderWeeklyCards("cookList", cookCardMarkup, "Add recipes in Plan before you start cooking.", recipeId);
-}
-
-function cookCardMarkup(selection) {
-  const { recipe, batch } = getSelectedRecipeData(selection);
-  const ingredientGroups = getBatchIngredientGroups(selection);
-  const isComplete = selection.cookedCount === selection.repeatCount;
-  const progressControl = selection.repeatCount === 2
-    ? `
-      <div class="cook-repeat-progress" aria-label="Cooking progress for ${escapeHtml(recipe.title)}">
-        <p class="repeat-frequency">2 times this week</p>
-        <p><strong>Cooked this week: ${selection.cookedCount} of 2</strong></p>
-        <div class="cook-progress-actions">
-          <button class="ghost small" type="button" data-action="undo-cooked" data-recipe-id="${escapeHtml(recipe.id)}" ${selection.cookedCount === 0 ? "disabled" : ""}>Undo</button>
-          <button class="secondary small" type="button" data-action="mark-one-cooked" data-recipe-id="${escapeHtml(recipe.id)}" ${selection.cookedCount === 2 ? "disabled" : ""}>Mark one cooked</button>
-        </div>
-      </div>
-    `
-    : "";
-  return `
-      <article class="card cook-card ${isComplete ? "cooked" : ""}" data-recipe-card="${escapeHtml(recipe.id)}">
-        <div class="section-heading">
-          <div>
-            <h2>${escapeHtml(recipe.title)}</h2>
-            <p class="meta">${escapeHtml(batch.label)} · ${escapeHtml(formatYield(batch))}</p>
-          </div>
-          ${selection.repeatCount === 1 ? `
-            <label class="cook-toggle">
-              <input class="checkbox cooked-check" type="checkbox" data-recipe-id="${escapeHtml(recipe.id)}" ${isComplete ? "checked" : ""}>
-              <span>${isComplete ? "Cooked" : "Mark cooked"}</span>
-            </label>
-          ` : ""}
-        </div>
-        ${progressControl}
-        ${storageMarkup(batch)}
-        <details class="cook-details">
-          <summary><span class="show-recipe-label">Show recipe</span><span class="hide-recipe-label">Hide recipe</span></summary>
-          <div class="cook-details-body">
-            ${ingredientGroups.map(group => `
-              <section class="recipe-detail-block">
-                <h3>${escapeHtml(group.label)}</h3>
-                <ul>${group.ingredients.map(ingredientLineMarkup).join("")}</ul>
-              </section>
-            `).join("")}
-            <section class="recipe-detail-block">
-              <h3>Steps</h3>
-              <ol class="steps">${recipe.steps.map(step => `<li>${escapeHtml(step)}</li>`).join("")}</ol>
-            </section>
-            ${(batch.notes || []).length || recipe.notes.length ? `
-              <section class="recipe-detail-block">
-                <h3>Notes</h3>
-                <ul>${[...(batch.notes || []), ...recipe.notes].map(note => `<li>${escapeHtml(note)}</li>`).join("")}</ul>
-              </section>
-            ` : ""}
-          </div>
-        </details>
-      </article>
-    `;
 }
 
 function copyFilterChips(sourceId, containerId, action) {
@@ -1340,7 +1323,6 @@ function renderWeightCheckIn() {
 function renderWeek(updatePicker = false) {
   renderPlan();
   renderShoppingList();
-  renderCook();
   if (updatePicker) {
     const cards = recipeCardsByList.get("planRecipeList");
     for (const [id, row] of cards ?? []) {
@@ -1353,7 +1335,6 @@ function renderWeek(updatePicker = false) {
 function refreshWeeklyRecipe(recipeId) {
   renderPlan(recipeId);
   renderShoppingList();
-  renderCook(recipeId);
 }
 
 function markIngredientAtHome(ingredientId) {
@@ -1373,6 +1354,40 @@ function removeIngredientAtHome(ingredientId) {
   renderShoppingList(null, ingredientId);
 }
 
+function openManualItemDialog(item) {
+  const dialog = document.getElementById("manualItemDialog");
+  const form = document.getElementById("manualItemForm");
+  form.dataset.itemId = item?.id ?? "";
+  form.elements.itemName.value = item?.name ?? "";
+  form.elements.quantity.value = item?.quantity ?? "";
+  form.elements.category.value = item?.category ?? "Other";
+  document.getElementById("manualItemHeading").textContent = item ? "Edit shopping item" : "Add shopping item";
+  document.getElementById("saveManualItemBtn").textContent = item ? "Save changes" : "Add item";
+  dialog.showModal();
+}
+
+function saveManualItem(event) {
+  if (event.submitter?.formMethod === "dialog") return;
+  event.preventDefault();
+
+  const form = event.currentTarget;
+  const name = form.elements.itemName.value.trim();
+  if (!name) return;
+  const details = {
+    name,
+    quantity: form.elements.quantity.value.trim(),
+    category: form.elements.category.value || "Other"
+  };
+  const items = currentWeek.manualShoppingItems;
+  const existing = items.find(item => item.id === Number(form.dataset.itemId));
+  if (existing) Object.assign(existing, details);
+  else items.push({ id: (items.at(-1)?.id ?? 0) + 1, ...details, bought: false });
+
+  document.getElementById("manualItemDialog").close();
+  saveCurrentWeek();
+  renderShoppingList();
+}
+
 function setupEvents() {
   copyFilterChips("planRecipeFilters", "recipeFilters", "filter-recipes");
   copyFilterChips("planStyleFilters", "recipeStyleFilters", "filter-recipe-style");
@@ -1385,9 +1400,14 @@ function setupEvents() {
   document.getElementById("planRecipeSearch").addEventListener("input", renderPlanRecipeBrowser);
   document.getElementById("recipeSearch").addEventListener("input", renderRecipes);
   document.getElementById("copyShoppingBtn").addEventListener("click", copyShoppingList);
+  document.getElementById("addShoppingItemBtn").addEventListener("click", () => openManualItemDialog());
+  const manualItemForm = document.getElementById("manualItemForm");
+  manualItemForm.elements.category.append(...CATEGORY_ORDER.map(category => new Option(category, category)));
+  manualItemForm.addEventListener("submit", saveManualItem);
 
   document.getElementById("resetShoppingBtn").addEventListener("click", () => {
     currentWeek.boughtIngredientIds = [];
+    currentWeek.manualShoppingItems.forEach(item => { item.bought = false; });
     saveCurrentWeek();
     renderShoppingList();
   });
@@ -1419,10 +1439,13 @@ function setupEvents() {
     } else if (action === "view-plan") {
       setActiveTab("plan");
       window.scrollTo({ top: 0, behavior: "smooth" });
-    } else if (action === "mark-one-cooked") {
-      changeCookedCount(recipeId, 1);
-    } else if (action === "undo-cooked") {
-      changeCookedCount(recipeId, -1);
+    } else if (action === "edit-manual-item") {
+      const item = currentWeek.manualShoppingItems.find(item => item.id === Number(button.dataset.manualItemId));
+      if (item) openManualItemDialog(item);
+    } else if (action === "delete-manual-item") {
+      currentWeek.manualShoppingItems = currentWeek.manualShoppingItems.filter(item => item.id !== Number(button.dataset.manualItemId));
+      saveCurrentWeek();
+      renderShoppingList();
     } else if (action === "filter-recipes") {
       activeRecipeFilter = button.dataset.filter;
       renderRecipes();
@@ -1451,21 +1474,30 @@ function setupEvents() {
       saveCurrentWeek();
       refreshWeeklyRecipe(selection.recipeId);
     } else if (event.target.matches(".bought-check")) {
-      const ingredientId = event.target.dataset.ingredientId;
-      const bought = new Set(currentWeek.boughtIngredientIds);
-      if (event.target.checked) bought.add(ingredientId);
-      else bought.delete(ingredientId);
-      currentWeek.boughtIngredientIds = [...bought];
+      const { ingredientId, manualItemId } = event.target.dataset;
+      if (manualItemId) {
+        const item = currentWeek.manualShoppingItems.find(item => item.id === Number(manualItemId));
+        if (!item) return;
+        item.bought = event.target.checked;
+      } else {
+        const bought = new Set(currentWeek.boughtIngredientIds);
+        if (event.target.checked) bought.add(ingredientId);
+        else bought.delete(ingredientId);
+        currentWeek.boughtIngredientIds = [...bought];
+      }
       saveCurrentWeek();
       renderShoppingList(event.target);
-    } else if (event.target.matches(".cooked-check")) {
-      const selection = getSelection(event.target.dataset.recipeId);
-      if (!selection) return;
-      selection.cookedCount = event.target.checked ? 1 : 0;
-      saveCurrentWeek();
-      renderCook();
     }
   });
+}
+
+function isManualShoppingList(value) {
+  // IDs increase in insertion order and remain stable when items are edited.
+  return Array.isArray(value) && value.every((item, index) =>
+    Number.isSafeInteger(item?.id) && item.id > (value[index - 1]?.id ?? 0) &&
+    typeof item.name === "string" && Boolean(item.name.trim()) &&
+    typeof item.quantity === "string" && CATEGORY_ORDER.includes(item.category) &&
+    typeof item.bought === "boolean");
 }
 
 async function init() {
@@ -1482,7 +1514,8 @@ async function init() {
       (selection.choiceSelections === undefined ||
         (selection.choiceSelections !== null && typeof selection.choiceSelections === "object" &&
           !Array.isArray(selection.choiceSelections)))) &&
-    (value.boughtIngredientIds === undefined || isStringList(value.boughtIngredientIds)));
+    (value.boughtIngredientIds === undefined || isStringList(value.boughtIngredientIds)) &&
+    (value.manualShoppingItems === undefined || isManualShoppingList(value.manualShoppingItems)));
   currentWeek = normaliseCurrentWeek(savedWeek);
   atHome = normaliseAtHome(readStoredValue(STORAGE_KEYS.atHome, null, value =>
     isStringList(value?.ingredientIds)));

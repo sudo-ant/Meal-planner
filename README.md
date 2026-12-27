@@ -12,7 +12,8 @@ A lightweight, mobile-first personal meal-planning PWA for choosing what to cook
 - Calculate supermarket pack recommendations after weekly aggregation.
 - Keep persistent At-home markers without tracking inventory quantities.
 - Tick Bought items, hide bought items, and copy To buy plus Optional lists.
-- Cook from a focused view containing one recipe card per selection and track completed cooking occasions.
+- Add, edit, delete and tick general shopping items alongside recipe ingredients.
+- Open cooking instructions for the selected batch in Plan or browse all approved batches in Recipes.
 - Search recipes using multi-word AND matching.
 - Filter Plan and Recipes independently by recipe group, Food style, and search.
 - Preserve optional local Weight history.
@@ -73,7 +74,7 @@ The validator uses only built-in Node.js functionality and requires no installat
 
 ## Local storage
 
-The current week, repeat counts, cooking progress, At-home ingredient markers, hide-bought preference, and Weight entries are stored in the current browser. New week clears only current-week selections and progress. Existing `studentFoodPlanner.weightEntries` data is preserved unchanged. Recipes with any batch yielding six or more portions do not offer weekly repetition.
+The current week, manually added shopping items and their Bought status, At-home ingredient markers, hide-bought preference, and Weight entries are stored in the current browser. New week clears the plan and ingredient Bought state and removes manually added items marked Bought. Unbought manual items carry into the next week. Recipes with any batch yielding six or more portions do not offer weekly repetition.
 
 Legacy predefined-plan keys are ignored by the current runtime and may remain for one release.
 

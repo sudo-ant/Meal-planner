@@ -18,8 +18,8 @@ Maia's Recipe & Meal Planner supports choosing the recipes Maia intends to cook 
 ## Current user journey
 
 1. Add recipes to the current week, choose an approved batch, and optionally plan eligible recipes twice.
-2. Review the combined Shop list and mark ingredients as Bought or At home.
-3. Use Cook for the selected recipes, choices, ingredients, and instructions.
+2. Add general shopping items in Shop and review them alongside meal-plan ingredients. Mark items as Bought or mark ingredients as At home.
+3. Open Recipe details in Plan for the selected batch, choices, ingredients, and instructions.
 4. Browse the complete recipe library when required.
 5. Optionally record weight locally.
 6. Start a New week while keeping persistent At-home and Weight data.
@@ -32,11 +32,7 @@ Plan is a manual list of recipes to cook during the current week. Recipes can be
 
 ### Shop
 
-Shop aggregates requirements from the selected recipes by canonical ingredient ID. Repeated cooking occasions multiply numeric requirements before aggregation while presence requirements remain single entries. Shop separates required To buy items, persistent At home items, and Optional items. Compatible supermarket pack sizes are recommended after weekly aggregation. Bought ticks belong only to the current week.
-
-### Cook
-
-Cook contains only recipes selected for the current week. It shows the chosen batch, approximate yield, selected choices, approved ingredient display text, steps, notes, storage metadata, and cooking-occasion progress. A repeated recipe keeps one instruction card while tracking up to two separate cooks.
+Shop aggregates requirements from the selected recipes by canonical ingredient ID. Repeated cooking occasions multiply numeric requirements before aggregation while presence requirements remain single entries. Shop separates required To buy items, persistent At home items, and Optional items. Compatible supermarket pack sizes are recommended after weekly aggregation. Items added by hand appear in To buy under their chosen category and can be edited, deleted or marked Bought.
 
 ### Recipes
 
@@ -71,7 +67,7 @@ Run `node scripts/validate-data.mjs` to validate both files and all cross-refere
 
 The application keeps the following current state in `localStorage`:
 
-- `studentFoodPlanner.currentWeek`: selected recipes, batches, choices, repeat counts, completed cooking occasions, and Bought state
+- `studentFoodPlanner.currentWeek`: selected recipes, batches, choices, repeat counts, ingredient Bought state, and manually added shopping items with their Bought state. Existing records can include cooking progress from earlier versions.
 - `studentFoodPlanner.atHome`: persistent At-home ingredient IDs
 - `studentFoodPlanner.hideBought`: persistent hide-bought preference
 - `studentFoodPlanner.weightEntries`: existing local Weight history
@@ -80,7 +76,7 @@ There is no account, backend, cloud storage, or cross-device synchronisation. Cl
 
 ## New week
 
-New week clears selected recipes, batches, choices, cooked ticks, and Bought state. It preserves At home, Weight history, and the hide-bought preference. Confirmation is requested only when current-week state would be lost.
+New week clears the current plan and ingredient Bought state. It removes manually added items marked Bought and keeps the rest. It also preserves At home, Weight history, and the hide-bought preference. Confirmation is requested only when saved data would be cleared.
 
 ## Offline behaviour
 
@@ -92,5 +88,4 @@ The service worker caches the application shell, recipes, and ingredient catalog
 - Whether optional ingredients need additional selection controls
 - How often At-home markers become stale in real use
 - Whether recipe filters need refinement as the catalogue grows
-- Whether cooked history is useful beyond the current week
-- Safe rendering if future content becomes user-entered
+- Safe rendering if future content becomes externally sourced
